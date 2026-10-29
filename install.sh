@@ -76,7 +76,8 @@ if [[ ! -x bin/sfsymbol || ! -x bin/quitapp || ! -d "bin/StreamDeck Calendar.app
   say "Building the native helpers (bin/)"
   ./tools/build_native.sh || die "Native build failed - is Xcode Command Line Tools installed? (xcode-select --install)"
 fi
-if [[ -z $(ls icons/*.png 2>/dev/null) ]]; then
+pngs=(icons/*.png(N))
+if (( ! ${#pngs} )); then
   say "Rendering the default icon set (icons/)"
   PYTHONPATH=$SITE $PYAPP tools/make_icons.py || warn "Icon rendering failed - keys fall back to text labels"
 fi
