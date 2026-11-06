@@ -195,6 +195,19 @@ def is_up(url):
 # ---------- calendar ----------
 
 MEETING_FILE = os.path.join(STATE, "next_meeting.json")
+ALERTED_FILE = os.path.join(STATE, "alerted.json")   # survives restarts (deck.py kickstarts us on every save)
+
+
+def load_alerted():
+    try:
+        return {(s, t) for s, t in json.load(open(ALERTED_FILE)) if t > time.time() - 86400}
+    except (FileNotFoundError, ValueError, TypeError):
+        return set()
+
+
+def save_alerted(alerted):
+    with open(ALERTED_FILE, "w") as f:
+        json.dump(sorted(alerted, key=lambda a: a[1]), f, ensure_ascii=False)
 LINK_RE = re.compile(r"https://(?:[\w.-]*zoom\.us/j/|meet\.google\.com/|teams\.microsoft\.com/l/meetup-join/|teams\.live\.com/meet/)[^\s\"<>]+")
 CAL_APP = os.path.join(HOME, "bin", "StreamDeck Calendar.app")
 
@@ -250,7 +263,7 @@ def next_meeting_eventkit(filt):
 # ---------- slow loop: services + calendar ----------
 
 def slow_loop():
-    last_down, cal, cal_next, alerted, cal_err = None, None, 0, set(), None
+    last_down, cal, cal_next, alerted, cal_err = None, None, 0, load_alerted(), None
     while True:
         if "services" in CONF:
             res = [(name, is_up(url)) for name, url in CONF["services"]["check"]]
@@ -281,8 +294,10 @@ def slow_loop():
             mins = int((cal["start"] - time.time()) // 60) if cal else None
             put("calendar", label="Calendar", icon="calendar.png",
                 badge=f"{mins}m" if mins is not None and 0 <= mins < 60 else 0, dim=False)
-            if cal and mins is not None and mins <= 5 and (cal["summary"], cal["start"]) not in alerted:
+            # -2 floor: the poll also returns meetings already in progress - don't announce one that began long ago
+            if cal and mins is not None and -2 <= mins <= 5 and (cal["summary"], cal["start"]) not in alerted:
                 alerted.add((cal["summary"], cal["start"]))
+                save_alerted(alerted)
                 hint = f" · {c.get('hint', '📅')} to join" if cal.get("link") else ""
                 post("/screen", {"text": f"📅 {'Now' if mins <= 0 else f'In {mins} min'}: {cal['summary']}{hint}",
                                  "seconds": 60})
